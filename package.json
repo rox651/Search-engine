@@ -1,0 +1,29 @@
+{
+  "name": "search-engine",
+  "module": "index.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun check index.ts && bun --watch index.ts",
+    "start": "bun index.ts",
+    "lint": "bun lint",
+    "format": "bun fmt",
+    "test:integration": "bun test tests/integration",
+    "test:unit": "bun test tests/unit",
+    "benchmark": "bun src/config/benchmark.ts",
+    "seed": "bun src/config/seed.ts"
+  },
+  "devDependencies": {
+    "@faker-js/faker": "^10.6.0",
+    "@types/bun": "latest",
+    "@types/express": "^5.0.6",
+    "@types/pg": "^8.23.1"
+  },
+  "peerDependencies": {
+    "typescript": "^5"
+  },
+  "dependencies": {
+    "express": "^5.3.0",
+    "pg": "^8.23.1"
+  }
+}
