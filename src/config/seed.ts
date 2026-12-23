@@ -1,6 +1,5 @@
-import { faker } from '@faker-js/faker';
-import { pool } from './db';
-
+import { faker } from "@faker-js/faker";
+import { pool } from "./db";
 
 async function seedDocuments(count: number) {
   try {
@@ -24,7 +23,6 @@ async function seedDocuments(count: number) {
   } finally {
     await pool.end();
   }
-
 }
 
 seedDocuments(1000);
