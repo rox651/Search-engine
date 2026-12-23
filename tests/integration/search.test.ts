@@ -38,7 +38,10 @@ const search = async (q: string) => {
   const res = await fetch(
     `http://localhost:${port}/search?q=${encodeURIComponent(q)}`,
   );
-  const body = (await res.json()) as { success: boolean; documents: Document[] };
+  const body = (await res.json()) as {
+    success: boolean;
+    documents: Document[];
+  };
   return { status: res.status, body };
 };
 
@@ -66,16 +69,19 @@ describe("GET /search", () => {
     });
   });
 
-  test.each(["wi-fi", "wi fi"])("finds a hyphenated word with %p", async (q) => {
-    const { status, body } = await search(q);
+  test.each(["wi-fi", "wi fi"])(
+    "finds a hyphenated word with %p",
+    async (q) => {
+      const { status, body } = await search(q);
 
-    expect(status).toBe(200);
-    expect(body.documents).toHaveLength(1);
-    expect(body.documents[0]).toMatchObject({
-      title: "test wi-fi guide",
-      matchType: "exact",
-    });
-  });
+      expect(status).toBe(200);
+      expect(body.documents).toHaveLength(1);
+      expect(body.documents[0]).toMatchObject({
+        title: "test wi-fi guide",
+        matchType: "exact",
+      });
+    },
+  );
 
   test("returns an empty list for a blank query", async () => {
     const { status, body } = await search("");

@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, mock, test } from "bun:test";
-import { defaultSearchQuery, fuzzySearchQuery } from "../../src/config/queries.ts";
+import {
+  defaultSearchQuery,
+  fuzzySearchQuery,
+} from "../../src/config/queries.ts";
 
 const query = mock();
 
-
 mock.module("../../src/config/db.ts", () => ({ pool: { query } }));
-const { SearchRepository } = await import("../../src/repositories/searchRepository.ts");
+const { SearchRepository } =
+  await import("../../src/repositories/searchRepository.ts");
 
 const docs = (ids: number[], matchType: string) =>
   ids.map((id) => ({
@@ -40,10 +43,19 @@ describe("SearchRepository.searchDocuments", () => {
   test("runs the fuzzy query excluding found ids and merges the rows", async () => {
     const exact = docs([1, 2], "exact");
     const fuzzy = docs([7, 8], "fuzzy");
-    query.mockResolvedValueOnce({ rows: exact }).mockResolvedValueOnce({ rows: fuzzy });
+    query
+      .mockResolvedValueOnce({ rows: exact })
+      .mockResolvedValueOnce({ rows: fuzzy });
 
-    expect(await repo.searchDocuments("postgres")).toEqual([...exact, ...fuzzy]);
+    expect(await repo.searchDocuments("postgres")).toEqual([
+      ...exact,
+      ...fuzzy,
+    ]);
     expect(query).toHaveBeenCalledTimes(2);
-    expect(query).toHaveBeenLastCalledWith(fuzzySearchQuery, ["postgres", [1, 2], 10]);
+    expect(query).toHaveBeenLastCalledWith(fuzzySearchQuery, [
+      "postgres",
+      [1, 2],
+      10,
+    ]);
   });
 });

@@ -11,10 +11,15 @@ const makeRes = () => {
 };
 
 const setup = (searchDocuments: ReturnType<typeof mock>) => {
-  const controller = new SearchController({ searchDocuments } as unknown as SearchService);
+  const controller = new SearchController({
+    searchDocuments,
+  } as unknown as SearchService);
   const req = { query: { q: "postgres" } } as unknown as Request;
   const res = makeRes();
-  return { run: () => controller.getAllDocuments(req, res as unknown as Response), res };
+  return {
+    run: () => controller.getAllDocuments(req, res as unknown as Response),
+    res,
+  };
 };
 
 describe("SearchController.getAllDocuments", () => {
@@ -38,7 +43,7 @@ describe("SearchController.getAllDocuments", () => {
   });
 
   test("returns 500 when the service throws", async () => {
-    spyOn(console, "error").mockImplementation(() => { });
+    spyOn(console, "error").mockImplementation(() => {});
     const { run, res } = setup(
       mock(async () => {
         throw new Error("boom");
