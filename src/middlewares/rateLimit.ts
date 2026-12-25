@@ -52,17 +52,15 @@ const TOKEN_BUCKET_SCRIPT = `
   return { allowed, math.floor(tokens), retry_after }
 `;
 
-
 export function tokenBucket({
   capacity,
   refillRate,
 }: TokenBucketConfig): RequestHandler {
   return async (req, res, next) => {
     try {
-
       if (!redis.isOpen) {
-        console.warn('Redis is not connected for rate_limit')
-        next()
+        console.warn("Redis is not connected for rate_limit");
+        next();
       }
 
       const clientId = req.ip;

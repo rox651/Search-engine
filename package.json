@@ -11,12 +11,16 @@
     "test:integration": "bun test tests/integration",
     "test:unit": "bun test tests/unit",
     "benchmark": "bun src/config/benchmark.ts",
-    "seed": "bun src/config/seed.ts"
+    "seed": "bun src/config/seed.ts",
+    "load-testing": "k6 run src/config/load/load-testing.ts",
+    "stress-testing": "k6 run src/config/load/stress-testing.ts",
+    "spike-testing": "k6 run src/config/load/spike-testing.ts"
   },
   "devDependencies": {
     "@faker-js/faker": "^10.6.0",
     "@types/bun": "latest",
     "@types/express": "^5.0.6",
+    "@types/k6": "^2.4.1",
     "@types/pg": "^8.23.1"
   },
   "peerDependencies": {
