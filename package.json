@@ -10,6 +10,7 @@
     "format": "bun fmt",
     "test:integration": "bun test tests/integration",
     "test:unit": "bun test tests/unit",
+    "ts:check": "bun check index.ts",
     "benchmark": "bun src/config/benchmark.ts",
     "seed": "bun src/config/seed.ts",
     "load-testing": "k6 run src/config/load/load-testing.ts",
