@@ -23,3 +23,7 @@ coverage*
 
 *.sql
 *.rdb
+ssl
+backups
+.env.*
+docker

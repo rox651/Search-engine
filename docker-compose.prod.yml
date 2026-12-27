@@ -1,0 +1,200 @@
+# Production stack.
+# Usage:
+#   ./docker/postgres/gen-certs.sh ssl            # once, creates ./ssl
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#
+# Resource values below assume a 2 vCPU / 4 GB host. Re-size them with
+# `docker stats` while running the k6 load tests (bun load-testing).
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  backend:
+    image: rox651/search-engine-app:0.1
+    build:
+      context: .
+      target: production
+    environment:
+      NODE_ENV: production
+      # verify-full: TLS + CA check + hostname must match "db" (cert SAN).
+      DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?sslmode=verify-full&sslrootcert=/run/certs/root.crt
+      REDIS_URL: redis://:${REDIS_PASSWORD}@redis:6379
+    volumes:
+      - ./ssl/root.crt:/run/certs/root.crt:ro
+    ports:
+      - "3000:3000"
+    networks:
+      - public
+      - internal
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      # The slim image has no curl; use bun itself. Swap for a /health route when added.
+      test:
+        [
+          "CMD",
+          "bun",
+          "-e",
+          "fetch('http://127.0.0.1:3000/favicon.ico').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))",
+        ]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          memory: 256M
+    stop_grace_period: 20s
+    restart: unless-stopped
+    logging: *default-logging
+
+  db:
+    image: postgres:19-alpine
+    entrypoint: ["/bin/sh", "/usr/local/bin/ssl-entrypoint.sh"]
+    command:
+      - postgres
+      - -c
+      - ssl=on
+      - -c
+      - ssl_cert_file=/etc/postgresql/ssl/server.crt
+      - -c
+      - ssl_key_file=/etc/postgresql/ssl/server.key
+      - -c
+      - ssl_ca_file=/etc/postgresql/ssl/root.crt
+      - -c
+      - hba_file=/etc/postgresql/pg_hba.conf
+      - -c
+      - password_encryption=scram-sha-256
+      # Tuning derived from the 2G limit: shared_buffers ~25%, effective_cache_size ~75%.
+      - -c
+      - max_connections=50
+      - -c
+      - shared_buffers=512MB
+      - -c
+      - effective_cache_size=1536MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - log_min_duration_statement=500
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - postgres_data:/var/lib/postgresql
+      - ./init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+      - ./docker/postgres/ssl-entrypoint.sh:/usr/local/bin/ssl-entrypoint.sh:ro
+      - ./docker/postgres/pg_hba.conf:/etc/postgresql/pg_hba.conf:ro
+      - ./ssl/server.crt:/ssl/server.crt:ro
+      - ./ssl/server.key:/ssl/server.key:ro
+      - ./ssl/root.crt:/ssl/root.crt:ro
+    # No published port: only reachable from the internal network.
+    networks:
+      - internal
+    shm_size: 256mb
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.5"
+          memory: 2G
+        reservations:
+          memory: 1G
+    stop_grace_period: 60s
+    restart: unless-stopped
+    logging: *default-logging
+
+  redis:
+    image: redis:7-alpine
+    command:
+      - sh
+      - -c
+      - >-
+        exec redis-server
+        --requirepass "$$REDIS_PASSWORD"
+        --appendonly yes
+        --maxmemory 256mb
+        --maxmemory-policy allkeys-lru
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD}
+    volumes:
+      - redis_data:/data
+    networks:
+      - internal
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          # maxmemory + headroom for AOF rewrite fork and buffers.
+          memory: 384M
+    restart: unless-stopped
+    logging: *default-logging
+
+  backup:
+    # Same major version as the server: pg_dump must be >= server version.
+    image: postgres:19-alpine
+    entrypoint: ["/bin/sh", "/backup.sh"]
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      PGHOST: db
+      PGSSLMODE: verify-full
+      PGSSLROOTCERT: /ssl/root.crt
+      BACKUP_INTERVAL_SECONDS: ${BACKUP_INTERVAL_SECONDS:-86400}
+      BACKUP_RETENTION_DAYS: ${BACKUP_RETENTION_DAYS:-7}
+    volumes:
+      - ./docker/postgres/backup.sh:/backup.sh:ro
+      - ./ssl/root.crt:/ssl/root.crt:ro
+      - ./backups:/backups
+    networks:
+      - internal
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      # Unhealthy when no successful dump exists within interval + 1h.
+      test: ["CMD-SHELL", "find /backups -name '*.dump' -mmin -$$(( (BACKUP_INTERVAL_SECONDS + 3600) / 60 )) | grep -q ."]
+      interval: 5m
+      timeout: 10s
+      retries: 1
+      start_period: 2m
+    deploy:
+      resources:
+        limits:
+          cpus: "0.5"
+          memory: 256M
+    restart: unless-stopped
+    logging: *default-logging
+
+networks:
+  public:
+  internal:
+    internal: true
+
+volumes:
+  postgres_data:
+  redis_data:

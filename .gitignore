@@ -35,3 +35,8 @@ report.[0-9]_.[0-9]_.[0-9]_.[0-9]_.json
 
 
 .atl/
+
+# production secrets and artifacts
+.env.production
+ssl/
+backups/
